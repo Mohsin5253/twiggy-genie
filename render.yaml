@@ -1,0 +1,14 @@
+# Render blueprint: one free web service. The database is a free Neon Postgres you create yourself,
+# because Render deletes its own free databases after 30 days and Neon's does not expire.
+services:
+  - type: web
+    name: twiggy-genie
+    runtime: docker
+    plan: free # sleeps after 15 idle minutes; .github/workflows/uptime.yml keeps it awake
+    region: singapore
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL # the Neon connection string, from the Neon dashboard
+        sync: false
+      # The public address needs no setting: Render provides it as RENDER_EXTERNAL_URL.
+      # The built-in ordering path requires no model key. Add optional LLM_* variables in the dashboard.
