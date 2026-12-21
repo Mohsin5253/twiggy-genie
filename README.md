@@ -194,3 +194,7 @@ Some requests have no exact answer, so Genie says so and offers a safe alternati
 - It runs as one process. ARCHITECTURE.md says what more than one would need.
 - Voice uses the browser's own speech features, which work best in Chrome.
 - No real food, payment or delivery is involved.
+
+## Licence
+
+[MIT](LICENSE).
