@@ -68,11 +68,11 @@ docker compose up --build
 Nothing here needs a paid plan.
 
 1. **Language model (optional).** Create a free key at [Google AI Studio](https://aistudio.google.com/apikey) or [Groq](https://console.groq.com/keys). Free limits change often, so check the model's daily limit there. Setting one as `LLM_*` and the other as `LLM_FALLBACK_*` lets Genie switch when the first runs out. With no provider or an unavailable provider, Genie can search for food, draft a cart, confirm, track and cancel simulated orders using the existing local tools.
-2. **Database.** Create a free project at [Neon](https://neon.com) (no card needed) and copy its connection string. Unlike Render's free database, it does not expire. Twiggy accepts the `postgresql://...` form as it is.
-3. **App.** In Render, choose New, Blueprint and pick this repository. [render.yaml](render.yaml) creates a free web service. Fill in `DATABASE_URL` (the Neon string). For richer chat, add your optional free-model `LLM_*` variables in the service dashboard.
+2. **App and database.** In Render, choose New, Blueprint and pick this repository. [render.yaml](render.yaml) creates a free web service and a free Postgres database and links them, so there is nothing to copy. Render deletes a free database after 30 days. To keep the data longer, create a free project at [Neon](https://neon.com) (no card needed, it does not expire) and set `DATABASE_URL` on the service to its connection string. Twiggy accepts the `postgresql://...` form as it is.
+3. **Add the model.** On the service's Environment page, set `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY` together, for example `https://api.groq.com/openai/v1`, `llama-3.3-70b-versatile` and your key. Keys belong there and nowhere in the repository. Leave all three out and Genie uses its built-in path.
 4. **Keep it awake.** A free Render service sleeps after 15 idle minutes and takes about a minute to wake. In the GitHub repository, add an Actions variable named `PUBLIC_URL` with the site's address. The [uptime check](.github/workflows/uptime.yml) then calls the site every 10 minutes. GitHub sometimes runs scheduled jobs late, so open the site once before a demo.
 
-Menus are loaded again whenever the app starts on an empty database. Free Neon time is counted only while the database is awake, so the app lets it sleep: the uptime check (`/api/health`) does not touch it, and the order simulator stops when no order is on its way. `/api/ready` checks the database too.
+Menus are loaded again whenever the app starts on an empty database. On Neon, free time is counted only while the database is awake, so the app lets it sleep: the uptime check (`/api/health`) does not touch it, and the order simulator stops when no order is on its way. `/api/ready` checks the database too.
 
 ## Connect an assistant
 
