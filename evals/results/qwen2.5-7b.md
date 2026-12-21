@@ -1,17 +1,18 @@
 # Eval results: qwen2.5:7b
 
-Run at 2026-12-21T13:36:05+00:00. Regenerate with `uv run python -m evals.run_evals`.
+Run at 2026-12-21T18:58:27+00:00. Regenerate with `uv run python -m evals.run_evals`.
 
 | Measure | Value |
 | --- | --- |
 | Task success | 46 of 46 |
 | Constraint violations | 0 |
-| Average tool calls per task | 4.6 |
-| Average turns per task | 3.5 |
-| Reply time, median | 19.0 s |
-| Reply time, 95th percentile | 40.8 s |
-| Average input tokens per task | 12050 |
-| Average output tokens per task | 233 |
+| Turns finished without a model answer | 0 |
+| Average tool calls per task | 4.8 |
+| Average turns per task | 3.4 |
+| Reply time, median | 17.4 s |
+| Reply time, 95th percentile | 29.9 s |
+| Average input tokens per task | 13990 |
+| Average output tokens per task | 249 |
 | Average model cost per task | $0.0 |
 
 | Id | Request | Result | Why |

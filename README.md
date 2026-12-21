@@ -162,7 +162,7 @@ A scripted user holds a real conversation with Genie for each of the 40 supplied
 
 **With no model at all, Genie passed 46 of 46 tasks with 0 rule violations**, with replies in about 25 ms ([evals/results/no-model.md](evals/results/no-model.md)). That is the built-in ordering path, which needs no key and no quota.
 
-**With a model** (`qwen2.5:7b`, a 7-billion-parameter open model on a laptop through Ollama, so cost shows as $0), the last complete run passed 45 of 46 with 0 rule violations, and the one failure is listed below. The rerun on the final code is in progress, and this paragraph and [evals/results/qwen2.5-7b.md](evals/results/qwen2.5-7b.md) are replaced when it ends. Until then that file is from an earlier version of the code.
+**With a model** (`qwen2.5:7b`, a 7-billion-parameter open model on a laptop through Ollama, so cost shows as $0), the final run on the final code passed **46 of 46 with 0 rule violations** and 0 turns finished without a model answer. Replies took 17 s at the median and 30 s at the 95th percentile. Each task used 4.8 tool calls and 3.4 turns on average, with about 14,000 input and 250 output tokens. The full table is in [evals/results/qwen2.5-7b.md](evals/results/qwen2.5-7b.md). A hosted model is faster: a short check with Groq's `openai/gpt-oss-120b` ran with no fallback, but that model has not been run through all 46 tasks, because Groq's free plan limits tokens per minute.
 
 Things to know when reading the numbers:
 
