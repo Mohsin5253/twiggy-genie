@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import type { Diet } from "../api";
 import { rupees } from "../api";
+import { Bonus } from "../components/Bonus";
 import { HeroDemo } from "../components/HeroDemo";
 import { Icon } from "../components/Icon";
 import { ALLERGENS, DIETS, plain } from "../components/ProfileFields";
@@ -307,7 +308,9 @@ function MoreWays() {
         <div className="ways-grid">
           <article className="way way-group">
             <div>
-              <h3>Share one cart by link</h3>
+              <h3>
+                Share one cart by link <Bonus what="group orders" />
+              </h3>
               <p>Friends add their own dishes without an account. Each person sees only food that is safe for them and for you.</p>
             </div>
             <ul className="group-lines">
@@ -333,7 +336,9 @@ function MoreWays() {
               ))}
             </div>
             <div>
-              <h3>Speak in Hinglish</h3>
+              <h3>
+                Speak in Hinglish <Bonus what="voice and Hinglish" />
+              </h3>
               <p>“Do masala dosa bhej do, zyada teekha nahi.” Genie can read its answers aloud too.</p>
             </div>
           </article>
@@ -349,7 +354,9 @@ function MoreWays() {
           </article>
           <article className="way way-time">
             <div>
-              <h3>Suggests by hour and weather</h3>
+              <h3>
+                Suggests by hour and weather <Bonus what="suggestions by time and weather" />
+              </h3>
               <p>Dosas and idlis in the morning, spicy street food when it rains. Tap a suggestion to ask for it.</p>
             </div>
             <ul className="time-list">

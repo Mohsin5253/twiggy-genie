@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ApiError, call, type Cart, type Order, type OrderStatus, type Profile, rupees } from "../api";
 import { STATUS_TEXT } from "../chat";
+import { Bonus } from "./Bonus";
 import { DIETS, plain } from "./ProfileFields";
 import { VegMark } from "./VegMark";
 
@@ -116,7 +117,7 @@ function CartSlip({ profile, cart, awaitingYes, busy, onCart, onSay }: Props & {
         </p>
       ) : (
         <button type="button" className="quiet" onClick={share}>
-          Invite friends to add dishes
+          Invite friends to add dishes <Bonus what="group orders" />
         </button>
       )}
     </section>

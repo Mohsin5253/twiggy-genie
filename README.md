@@ -16,12 +16,12 @@ Beyond the required API, tools and chat:
 - "My usual" and "same as last time" work from past orders.
 - The order's status changes live beside the chat.
 
-The four bonus features:
+The four bonus features, each marked with a yellow **Bonus** tag on the landing page and in the chat:
 
-- **Voice in and out**: the microphone button, and "Read replies aloud".
-- **Hinglish**: "kuch teekha 300 ke andar, bina moongfali" is understood, limits included.
-- **Group orders**: "Invite friends to add dishes" makes a link. Friends need no account, and each one's own diet and allergies apply.
-- **Suggestions by time and weather** on the empty chat. The weather is the city's live weather from Open-Meteo, which is free and needs no key.
+- **Bonus: voice in and out**: the microphone button, and "Read replies aloud".
+- **Bonus: Hinglish**: "kuch teekha 300 ke andar, bina moongfali" is understood, limits included.
+- **Bonus: group orders**: "Invite friends to add dishes" makes a link. Friends need no account, and each one's own diet and allergies apply.
+- **Bonus: suggestions by time and weather** on the empty chat. The weather is the city's live weather from Open-Meteo, which is free and needs no key.
 
 [ARCHITECTURE.md](ARCHITECTURE.md) explains how it works and why.
 

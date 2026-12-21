@@ -8,6 +8,7 @@ import { ToolTrace } from "../components/ToolTrace";
 import { VegMark } from "../components/VegMark";
 import { CHAT_KEY } from "../App";
 import { useLive } from "../live";
+import { Bonus } from "../components/Bonus";
 import { canSpeak, speak, useDictation } from "../voice";
 
 export function ChatPage({ profile }: { profile: Profile }) {
@@ -143,7 +144,7 @@ export function ChatPage({ profile }: { profile: Profile }) {
         <div className="under">
           {canSpeak && (
             <label>
-              <input type="checkbox" checked={readAloud} onChange={(e) => setReadAloud(e.target.checked)} /> Read replies aloud
+              <input type="checkbox" checked={readAloud} onChange={(e) => setReadAloud(e.target.checked)} /> Read replies aloud <Bonus what="voice" />
             </label>
           )}
           {messages.length > 0 && (
@@ -247,7 +248,7 @@ function Composer({ draft, busy, onDraft, onSend }: { draft: string; busy: boole
           onChange={(e) => onDraft(e.target.value)}
         />
         {voice.supported && (
-          <button type="button" className="mic" aria-pressed={voice.listening} aria-label={voice.listening ? "Stop listening" : "Speak"} onClick={voice.toggle}>
+          <button type="button" className="mic" aria-pressed={voice.listening} aria-label={voice.listening ? "Stop listening" : "Speak"} title="Bonus feature: voice input" onClick={voice.toggle}>
             <Icon name="mic" />
           </button>
         )}
@@ -270,10 +271,15 @@ function Ideas({ profile, onPick }: { profile: Profile; onPick: (text: string) =
   }, []);
   return (
     <section className="ideas">
-      <h1>What do you feel like eating?</h1>
+      <h1>
+        What do you feel like eating? <Bonus what="suggestions by time and weather" />
+      </h1>
       <p>
         {ideas ? `${ideas.headline} in ${profile.city}${ideas.weather ? `, ${ideas.weather}` : ""}. ` : ""}
         Say a dish, a mood, a budget or a time limit.
+      </p>
+      <p className="hinglish-hint">
+        Hinglish works too: “kuch teekha 300 ke andar, bina moongfali” <Bonus what="Hinglish" />
       </p>
       <ul>
         {ideas?.suggestions.map((idea) => (
