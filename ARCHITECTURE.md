@@ -5,7 +5,7 @@ Twiggy is one Python process on one port. It serves the REST API, the MCP server
 ```mermaid
 flowchart LR
   browser[Web app] -->|REST, chat stream, live events| api
-  clients[Claude Desktop, Cursor,<br/>Inspector, test runner] -->|MCP over HTTP, bearer token| mcp
+  clients[Claude Code, Claude Desktop,<br/>Cursor, Inspector, test runner] -->|MCP over HTTP, bearer token| mcp
   subgraph process [One FastAPI process]
     api[REST API] --> genie[Genie agent]
     genie -->|same MCP tools, same token| mcp["/mcp server"]
@@ -17,6 +17,28 @@ flowchart LR
   genie --> llm[Language model]
   rules --> db[(SQLite or Postgres)]
 ```
+
+## Where it runs
+
+```mermaid
+flowchart LR
+  person[Browser] --> vercel[Vercel<br/>web app files]
+  vercel -->|"passes on /api and /mcp"| render[Render<br/>the FastAPI process]
+  assistant[MCP client] -->|"/mcp"| render
+  render --> db[(Render Postgres)]
+  render -.->|optional| llm[Language model]
+```
+
+| Part | Address |
+| --- | --- |
+| Web app, on Vercel | https://twiggy-ai-order-assistant.vercel.app |
+| API, MCP and a second copy of the web app, on Render | https://twiggy-genie-rbpu.onrender.com |
+
+- **Vercel only serves files.** [web/vercel.json](web/vercel.json) passes `/api` and `/mcp` on to Render, so the browser sees one site and the login cookie needs no cross-site rules. All logic and data are on Render.
+- **Assistants connect to Render directly.** `/mcp` also works through Vercel, but that adds a hop for nothing.
+- **Same code everywhere.** Render builds the [Dockerfile](Dockerfile) from [render.yaml](render.yaml). On a laptop the same process runs on SQLite with no other service.
+- **Two deploys per change.** A push updates Vercel by itself. Render's deploy has had to be started from its dashboard. Until it finishes, a new page can call an API that is not there yet.
+- **The model is optional.** Without `LLM_*` settings Genie uses its built-in path, described under "Ask or act".
 
 ## The main idea
 
@@ -90,6 +112,27 @@ Three more facts are fixed by code rather than trusted to the model, each added 
 - **Prices.** A reply may only quote a price found in a tool result or the user's own words (a total may be a known price times 2 to 12). A reply with a price that appears nowhere is taken back like a false claim. A model had offered "Ladoo for ₹100", a dish that did not exist.
 - **Taste.** "Less spicy" and "teekha" set a spice range that replaces whatever the model searched for.
 
+## Earlier chats
+
+The sidebar lists a user's chats, latest first, and any of them can be opened and continued, ordering included.
+
+- **What is saved:** every message and tool result, plus a small state: limits, allergies said in that chat, the last suggestion and the open question. The model is sent only the most recent messages; the limits and allergies come from the state, so they still apply in a long chat.
+- **The cart belongs to the user, not the chat.** Opening an old chat shows today's cart.
+- **An old yes is not a yes.** The confirmation id has the same 10-minute life in every chat. Saying yes in a chat from yesterday brings a fresh preview, and only a yes to that one orders.
+- **Privacy:** every read, reply and delete checks the owner. Someone else's chat id gets the same 404 as one that does not exist.
+- **Deleting** a chat removes its messages. Carts and orders stay.
+
+`GET /api/chat` lists up to 50, `GET /api/chat/{id}` reads one and `DELETE /api/chat/{id}` removes one.
+
+## The four bonus features
+
+| Feature | How it works |
+| --- | --- |
+| Voice | The browser's own speech recognition and speech output (`web/src/voice.ts`), so our server never receives audio. The browser may use its maker's online speech service. Browsers without it do not show the button. |
+| Hinglish | `domain/language.py` reads limits, quantities and allergies, and `agent/gate.py` reads yes and no, before any model runs. |
+| Group orders | A shared link that lasts 3 hours, for up to 20 guests. A dish must be safe for the guest and fit the host's profile. Only the host sees the address and can place the order. |
+| Time and weather | Fixed rules in `domain/suggestions.py`, run through the normal safe search. Open-Meteo is asked for the city centre, never the user's location. If it does not answer in 2 seconds, the ideas use the time alone. |
+
 ## Data
 
 | Table | Holds |
@@ -99,7 +142,7 @@ Three more facts are fixed by code rather than trusted to the model, each added 
 | `carts`, `cart_items` | One open cart per user, from one restaurant, with this order's limits. |
 | `order_previews` | The confirmation ids described above. |
 | `orders`, `order_items`, `order_events` | Dish names and prices are copied, so later menu changes do not rewrite history. |
-| `chat_sessions`, `chat_messages` | The chat and the few facts code remembers between turns. The sidebar lists them by latest message and names each after its first message, so it needs no extra columns. |
+| `chat_sessions`, `chat_messages` | The chat and the few facts code remembers between turns. A chat is named after its first message and sorted by its latest, so the list needs no extra columns. |
 | `group_orders`, `group_guests` | Shared links. Guests get a token that works only for their own dishes in that group. |
 
 **Delivery time** is the slowest dish's prep time plus travel: straight-line distance × 1.3 for roads, at 24 km/h. Twiggy adds no fees, so the total is the sum of the dishes and a "₹300 limit" means one thing.
@@ -108,7 +151,16 @@ Three more facts are fixed by code rather than trusted to the model, each added 
 
 **Live updates** use server-sent events. Every change to a cart or order goes through `service.py`, which tells that user's open tabs. That is why a dish added from Claude Desktop appears in the web app.
 
+## How it is checked
+
+- **On every push** GitHub Actions runs lint, types and the tests on SQLite and on Postgres, builds the web app, then starts the Docker image and runs the 15 MCP safety tasks against it.
+- **By hand:** the 46 conversation tasks in `evals/run_evals.py`, with a model and without one, and `evals/browser_smoke.py`, which clicks through the app at desktop and phone size.
+
+Results and commands are in the [README](README.md#tests).
+
 ## Choices and their limits
+
+- **Free hosting.** Render's free server sleeps after 15 idle minutes, so the next visit waits about a minute, and its free database is deleted after 30 days. `DATABASE_URL` can point to any other Postgres.
 
 - **Browser security.** Every response carries a content policy that allows only this site's own scripts, styles and fonts, plus `nosniff` and no framing. The one exception is `/api/docs`, which loads Swagger from a CDN. Cookies are HttpOnly and SameSite=Lax. Hashed asset files are cached for a year, and `index.html` never is.
 - **Open test tokens.** `/api/eval/token` needs no login, as the brief requires. It allows 300 calls a minute per address and 600 new accounts a minute in total. The total exists because a caller can fake the address header.
@@ -116,7 +168,7 @@ Three more facts are fixed by code rather than trusted to the model, each added 
 - **One change at a time per user.** Cart and order calls take a lock per user, and Postgres also locks the cart row. Assistants send tool calls in parallel, so without it two first calls could collide.
 - **Menus are cached for a minute** for search only. Adding, previewing and ordering always read the database, so a stale price can be shown but never charged.
 - **One process.** Live updates, rate limits and the simulator are in memory. More than one replica would need Redis or Postgres `LISTEN/NOTIFY` behind `events.py` and a lock around the simulator.
-- **Bearer tokens instead of OAuth for MCP.** The brief asks for a token per user. Clients that only support OAuth need the `mcp-remote` bridge.
+- **Bearer tokens instead of OAuth for MCP.** The brief asks for a token per user. Claude Code and Cursor send the token as a header. Claude Desktop needs the `mcp-remote` bridge.
 - **Stateless MCP.** Each request carries its token, so restarts do not break clients.
 - **Instruction filter by vocabulary.** It removes sentences that talk to an assistant or about orders, addresses and confirmation. New wording could slip through. The filter is therefore only the first layer: even a fooled model has no tool to change an address or skip the confirmation.
 - **Fish** is not a label in the dataset. We infer it from dish names, and warn the user about any allergy the data cannot confirm.
