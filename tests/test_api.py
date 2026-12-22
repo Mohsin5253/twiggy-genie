@@ -1,6 +1,7 @@
 """Accounts, isolation between users, and the eval token contract over REST."""
 
 import asyncio
+import json
 import secrets
 
 import httpx
@@ -259,3 +260,71 @@ async def test_reading_an_order_that_moved_on_tells_the_open_tabs(mcp_user):
         assert news.get_nowait()["data"]["status"] == "DELIVERED"
         await service.track(user_id)
         assert news.empty()
+
+
+async def _user(http: httpx.AsyncClient) -> dict[str, str]:
+    """Headers for a new user. Eval tokens are used because signing up is limited to ten a minute."""
+    body = {"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 2000}
+    token = (await http.post("/api/eval/token", json=body)).json()["token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+async def _say(
+    http: httpx.AsyncClient, headers: dict[str, str], text: str, session_id: str | None = None
+) -> str:
+    """Send one chat message, wait for the whole reply, and return the chat id."""
+    found, name = session_id, ""
+    async with http.stream(
+        "POST", "/api/chat", json={"message": text, "session_id": session_id}, headers=headers
+    ) as reply:
+        assert reply.status_code == 200
+        async for line in reply.aiter_lines():
+            if line.startswith("event: "):
+                name = line.removeprefix("event: ")
+                assert name != "error"
+            elif line.startswith("data: ") and name == "session":
+                found = json.loads(line.removeprefix("data: "))["id"]
+    assert found is not None
+    return found
+
+
+async def test_chat_history_lists_opens_continues_and_deletes(http):
+    me = await _user(http)
+    assert (await http.get("/api/chat", headers=me)).json() == {"chats": []}
+
+    first = await _say(http, me, "paneer butter masala")
+    long_wish = "a light jain lunch for two, please, with plenty of detail so that the title must be cut"
+    second = await _say(http, me, long_wish)
+    await _say(http, me, "yes", first)  # continuing the first chat brings it back to the top
+
+    chats = (await http.get("/api/chat", headers=me)).json()["chats"]
+    assert [c["id"] for c in chats] == [first, second]
+    assert chats[0]["title"] == "paneer butter masala"
+    assert chats[1]["title"].endswith("…") and len(chats[1]["title"]) <= 60
+
+    saved = (await http.get(f"/api/chat/{first}", headers=me)).json()["messages"]
+    assert saved[0] == {"role": "user", "text": "paneer butter masala"}
+    assert [m["text"] for m in saved if m["role"] == "user"] == ["paneer butter masala", "yes"]
+
+    assert (await http.delete(f"/api/chat/{second}", headers=me)).status_code == 204
+    assert [c["id"] for c in (await http.get("/api/chat", headers=me)).json()["chats"]] == [first]
+    assert (await http.get(f"/api/chat/{second}", headers=me)).status_code == 404
+
+
+async def test_chat_history_is_private_to_its_owner(http):
+    owner, other = await _user(http), await _user(http)
+    mine = await _say(http, owner, "masala dosa")
+
+    assert (await http.get("/api/chat", headers=other)).json() == {"chats": []}
+    assert (await http.get(f"/api/chat/{mine}", headers=other)).status_code == 404
+    assert (await http.delete(f"/api/chat/{mine}", headers=other)).status_code == 404
+    reply = await http.post("/api/chat", json={"message": "yes", "session_id": mine}, headers=other)
+    assert reply.status_code == 404
+    assert [c["id"] for c in (await http.get("/api/chat", headers=owner)).json()["chats"]] == [
+        mine
+    ]  # untouched
+
+
+async def test_chat_history_needs_a_login(http):
+    assert (await http.get("/api/chat")).status_code == 401
+    assert (await http.delete("/api/chat/cht_x")).status_code == 401

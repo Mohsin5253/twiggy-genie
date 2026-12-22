@@ -5,15 +5,19 @@ The fake model is an OpenAI-compatible HTTP server. Each test queues the replies
 
 import json
 from collections.abc import AsyncIterator
+from datetime import timedelta
 from typing import Any
 
 import httpx2
 import pytest
 from conftest import BASE
+from sqlalchemy import update
 
 from twiggy.agent import loop
 from twiggy.agent.llm import Reply
 from twiggy.config import get_settings
+from twiggy.db import session_scope
+from twiggy.models import OrderPreview, utcnow
 
 Json = dict[str, Any]
 
@@ -143,6 +147,25 @@ async def test_order_needs_preview_then_yes(chat: Chat, model: FakeModel) -> Non
 
     model.say("Anything else?")
     await chat.send("yes")  # the same yes again must not buy twice
+    assert len(await chat.orders()) == 1
+
+
+async def test_yes_in_an_old_chat_does_not_use_an_expired_preview(chat: Chat, model: FakeModel) -> None:
+    """Reopening an earlier chat and saying yes must never order from a confirmation that has run out."""
+    dish = await _with_preview(chat, model)
+    async with session_scope() as session:  # ten minutes pass while the chat sits in the sidebar
+        await session.execute(
+            update(OrderPreview)
+            .where(OrderPreview.used_at.is_(None))
+            .values(expires_at=utcnow() - timedelta(minutes=1))
+        )
+    turn = await chat.send("yes")
+    assert turn.all("order") == []
+    assert await chat.orders() == []
+    assert turn.one("preview")["total"] == dish["price"]  # a fresh preview is asked for instead
+
+    placed = await chat.send("yes")
+    assert placed.one("order")["total"] == dish["price"]
     assert len(await chat.orders()) == 1
 
 

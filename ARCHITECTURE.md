@@ -99,7 +99,7 @@ Three more facts are fixed by code rather than trusted to the model, each added 
 | `carts`, `cart_items` | One open cart per user, from one restaurant, with this order's limits. |
 | `order_previews` | The confirmation ids described above. |
 | `orders`, `order_items`, `order_events` | Dish names and prices are copied, so later menu changes do not rewrite history. |
-| `chat_sessions`, `chat_messages` | The chat and the few facts code remembers between turns. |
+| `chat_sessions`, `chat_messages` | The chat and the few facts code remembers between turns. The sidebar lists them by latest message and names each after its first message, so it needs no extra columns. |
 | `group_orders`, `group_guests` | Shared links. Guests get a token that works only for their own dishes in that group. |
 
 **Delivery time** is the slowest dish's prep time plus travel: straight-line distance × 1.3 for roads, at 24 km/h. Twiggy adds no fees, so the total is the sum of the dishes and a "₹300 limit" means one thing.

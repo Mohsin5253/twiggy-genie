@@ -102,6 +102,25 @@ def main() -> None:
         say(page, "yes")
         expect(page.get_by_text("has your order", exact=False)).to_be_visible(timeout=20000)
         expect(page.get_by_role("region", name="Your order").get_by_text("Order placed")).to_be_visible()
+        # Earlier chats: start a second chat, go back to the first one, carry on in it, delete one.
+        chats = page.get_by_role("navigation", name="Your chats")
+        expect(chats.locator("li")).to_have_count(1)
+        chats.get_by_role("button", name="New chat").click()
+        expect(page.locator(".ideas li").first).to_be_visible()
+        say(page, "masala dosa")
+        expect(page.get_by_text("Shall I add", exact=False)).to_be_visible(timeout=20000)
+        expect(chats.locator("li")).to_have_count(2)
+        expect(chats.locator("li").first.get_by_role("button").first).to_contain_text("masala dosa")
+        chats.locator("li").nth(1).get_by_role("button").first.click()
+        expect(page.get_by_text("has your order", exact=False)).to_be_visible(timeout=15000)
+        say(page, "a plain dosa")
+        expect(page.get_by_text("Shall I add", exact=False).last).to_be_visible(timeout=20000)
+        expect(chats.locator("li")).to_have_count(2)  # carrying on did not start a third chat
+        capture(page, "history-desktop")
+        chats.locator("li").first.get_by_role("button", name="Delete chat:", exact=False).click()
+        chats.get_by_role("button", name="Delete", exact=True).click()
+        expect(chats.locator("li")).to_have_count(1)
+
         page.get_by_role("link", name="Orders", exact=True).click()
         expect(page.locator(".orders > li").first).to_be_visible(timeout=10000)
         capture(page, "orders-desktop")
@@ -128,6 +147,11 @@ def main() -> None:
         expect(page.locator(".ideas li").first).to_be_visible(timeout=15000)
         page.set_viewport_size({"width": 390, "height": 844})
         capture(page, "chat-mobile")
+        page.get_by_role("button", name="Earlier chats").click()
+        expect(page.get_by_role("navigation", name="Your chats").locator("li")).to_have_count(1)
+        capture(page, "history-mobile")
+        page.get_by_role("navigation", name="Your chats").get_by_role("button", name="New chat").click()
+        expect(page.locator(".ideas li").first).to_be_visible()
         say(page, "kuch teekha 300 ke andar, bina moongfali")
         expect(page.get_by_text("Shall I add", exact=False)).to_be_visible(timeout=20000)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -139,7 +163,7 @@ def main() -> None:
         browser.close()
         print(
             "Browser smoke passed: auth, suggestions, speech, cart, group, order, "
-            "MCP, profile, Hinglish, mobile."
+            "earlier chats, MCP, profile, Hinglish, mobile."
         )
 
 

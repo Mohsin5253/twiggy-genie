@@ -9,6 +9,7 @@ import { VegMark } from "../components/VegMark";
 import { CHAT_KEY } from "../App";
 import { useLive } from "../live";
 import { Bonus } from "../components/Bonus";
+import { ChatHistory } from "../components/ChatHistory";
 import { canSpeak, speak, useDictation } from "../voice";
 
 export function ChatPage({ profile }: { profile: Profile }) {
@@ -17,6 +18,9 @@ export function ChatPage({ profile }: { profile: Profile }) {
   const [busy, setBusy] = useState(false);
   const [readAloud, setReadAloud] = useState(false);
   const [slipOpen, setSlipOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false); // narrow screens only: the list replaces the chat
+  const [listVersion, setListVersion] = useState(0);
+  const [activeId, setActiveId] = useState<string | null>(sessionStorage.getItem(CHAT_KEY));
   const chatId = useRef(sessionStorage.getItem(CHAT_KEY));
   const end = useRef<HTMLDivElement>(null);
   const sending = useRef(false);
@@ -52,6 +56,7 @@ export function ChatPage({ profile }: { profile: Profile }) {
         for await (const event of sendChat(said, chatId.current)) {
           if (event.name === "session") {
             chatId.current = event.data.id;
+            setActiveId(event.data.id);
             sessionStorage.setItem(CHAT_KEY, event.data.id);
           } else show(applyEvent(reply, event));
         }
@@ -59,28 +64,50 @@ export function ChatPage({ profile }: { profile: Profile }) {
       } catch (error) {
         if (error instanceof ApiError && error.code === "CHAT_NOT_FOUND") {
           chatId.current = null; // the chat belongs to an earlier login
+          setActiveId(null);
           sessionStorage.removeItem(CHAT_KEY);
         }
         show({ ...reply, text: error instanceof ApiError ? error.message : "I lost the connection. Please send that again.", failed: true });
       }
       sending.current = false;
       setBusy(false);
+      setListVersion((v) => v + 1); // the chat just used moves to the top of the list
       if (readAloud) speak(reply.text);
     },
     [add, readAloud],
   );
 
-  useEffect(() => {
-    if (!chatId.current) return;
-    call<{ messages: { role: string; text: string }[] }>("GET", `/chat/${chatId.current}`).then(
-      (saved) =>
-        setMessages((now) => (now.length ? now : saved.messages.map((m) => newMessage(m.role === "user" ? "you" : "genie", m.text)))),
+  const loadChat = useCallback((id: string, replace: boolean) => {
+    call<{ messages: { role: string; text: string }[] }>("GET", `/chat/${id}`).then(
+      (saved) => {
+        if (chatId.current !== id) return; // the user moved on while it loaded
+        const earlier = saved.messages.map((m) => newMessage(m.role === "user" ? "you" : "genie", m.text));
+        setMessages((now) => (replace || !now.length ? earlier : now));
+      },
       () => {
+        if (chatId.current !== id) return;
         chatId.current = null;
+        setActiveId(null);
         sessionStorage.removeItem(CHAT_KEY);
       },
     );
   }, []);
+
+  useEffect(() => {
+    if (chatId.current) loadChat(chatId.current, false);
+  }, [loadChat]);
+
+  /** An earlier chat from the sidebar: its words come back and the next message carries on from them. */
+  const openChat = (id: string) => {
+    if (sending.current) return;
+    chatId.current = id;
+    setActiveId(id);
+    sessionStorage.setItem(CHAT_KEY, id);
+    setMessages([]);
+    setSlipOpen(false);
+    setHistoryOpen(false);
+    loadChat(id, true);
+  };
 
   // "Order again" on the orders page arrives here as a message to send once.
   const handed = useRef(false);
@@ -98,9 +125,12 @@ export function ChatPage({ profile }: { profile: Profile }) {
   }, [messages, awaitingYes]); // the reply buttons appear after the last message
 
   const startOver = () => {
+    if (sending.current) return;
     chatId.current = null;
+    setActiveId(null);
     sessionStorage.removeItem(CHAT_KEY);
     setMessages([]);
+    setHistoryOpen(false);
   };
 
   const slip = (
@@ -118,7 +148,15 @@ export function ChatPage({ profile }: { profile: Profile }) {
   const count = live.cart?.item_count ?? 0;
 
   return (
-    <div className="desk" data-slip={slipOpen ? "open" : "closed"}>
+    <div className="desk" data-slip={slipOpen ? "open" : "closed"} data-history={historyOpen ? "open" : "closed"}>
+      <ChatHistory
+        activeId={activeId}
+        busy={busy}
+        version={listVersion}
+        onOpen={openChat}
+        onNew={startOver}
+        onDeleted={(id) => id === chatId.current && startOver()}
+      />
       <main className="chat">
         <div className="messages" aria-live="polite" aria-busy={busy}>
           {messages.length === 0 && <Ideas profile={profile} onPick={send} />}
@@ -147,6 +185,9 @@ export function ChatPage({ profile }: { profile: Profile }) {
               <input type="checkbox" checked={readAloud} onChange={(e) => setReadAloud(e.target.checked)} /> Read replies aloud <Bonus what="voice" />
             </label>
           )}
+          <button type="button" className="quiet history-toggle" aria-expanded={historyOpen} onClick={() => setHistoryOpen(true)}>
+            Earlier chats
+          </button>
           {messages.length > 0 && (
             <button type="button" className="quiet" disabled={busy} onClick={startOver}>
               New chat
