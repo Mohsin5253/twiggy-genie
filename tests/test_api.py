@@ -8,10 +8,11 @@ import httpx
 import pytest
 
 from twiggy import service
-from twiggy.config import Settings
+from twiggy.config import ROOT, Settings
 from twiggy.db import session_scope
 from twiggy.events import subscribe
 from twiggy.models import Order
+from twiggy.seed import TEST_LOGIN_PASSWORD, TEST_LOGINS, seed_test_logins
 
 
 def signup_body(**changes) -> dict:
@@ -328,3 +329,20 @@ async def test_chat_history_is_private_to_its_owner(http):
 async def test_chat_history_needs_a_login(http):
     assert (await http.get("/api/chat")).status_code == 401
     assert (await http.delete("/api/chat/cht_x")).status_code == 401
+
+
+@pytest.mark.parametrize("account", TEST_LOGINS, ids=lambda a: a["diet"])
+async def test_the_readme_test_logins_work_and_reset_on_restart(http, account):
+    login = {"email": account["email"], "password": TEST_LOGIN_PASSWORD}
+    assert (await http.post("/api/auth/login", json=login)).status_code == 200
+    await http.patch("/api/profile", json={"diet": "jain", "allergens": ["soy"], "name": "Changed"})
+
+    await seed_test_logins()  # what a restart does
+    profile = (await http.get("/api/profile")).json()
+    assert {k: profile[k] for k in account} == account
+
+
+def test_the_readme_lists_the_test_logins():
+    readme = (ROOT / "README.md").read_text()
+    assert TEST_LOGIN_PASSWORD in readme
+    assert all(account["email"] in readme for account in TEST_LOGINS)

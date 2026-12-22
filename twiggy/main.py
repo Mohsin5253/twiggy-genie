@@ -17,7 +17,7 @@ from twiggy.config import ROOT, get_settings
 from twiggy.db import create_schema, engine
 from twiggy.domain.errors import DomainError
 from twiggy.mcp_server import build_mcp_app, mcp
-from twiggy.seed import seed_catalogue
+from twiggy.seed import seed_catalogue, seed_test_logins
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 logger = logging.getLogger(__name__)
@@ -41,6 +41,8 @@ async def run_simulator() -> None:
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     await create_schema()
     await seed_catalogue()
+    if get_settings().test_logins_enabled:
+        await seed_test_logins()
     simulator = asyncio.create_task(run_simulator())
     async with mcp.session_manager.run():  # a wrapped app's own lifespan would never run
         yield

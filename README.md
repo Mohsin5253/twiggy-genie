@@ -12,6 +12,8 @@ Tell Genie what you feel like eating. It finds dishes that are safe for you, fil
 
 It runs on a free plan that sleeps when idle, so the first visit can take about a minute.
 
+Jump to: [test logins](#test-logins) · [test token](#get-a-test-token) · [setup](#setup) · [MCP](#connect-an-assistant) · [feature status](#feature-status) · [evals](#evals) · [AI usage log](#ai-usage-log) · [architecture](ARCHITECTURE.md)
+
 Three pieces run as one service:
 
 - **Twiggy Commerce API**: restaurants, menus, carts, orders and an order status simulator, loaded from the supplied dataset.
@@ -36,6 +38,15 @@ The four bonus features, each marked with a yellow **Bonus** tag on the landing 
 
 [ARCHITECTURE.md](ARCHITECTURE.md) explains how it works and why.
 
+## Test logins
+
+| Email | Password | Profile |
+| --- | --- | --- |
+| `veg@twiggy.example` | `twiggy-test-2026` | Vegetarian, peanut allergy, Bengaluru, ₹500 budget |
+| `nonveg@twiggy.example` | `twiggy-test-2026` | Eats everything, no allergies, Mumbai, ₹1,000 budget |
+
+Log in at https://twiggy-ai-order-assistant.vercel.app/login. Everyone shares these two accounts, including their cart, chats and orders, so do not put a real address in them. For a private one, choose "Try it without an account" or sign up. The server creates both accounts at start and puts their profiles back. `TEST_LOGINS_ENABLED=false` stops it doing that.
+
 ## Get a test token
 
 ```bash
@@ -48,7 +59,7 @@ The answer is `{"token": "..."}`. Each call creates a new user. For a copy on yo
 - `allergens`: any of `peanut`, `tree_nut`, `dairy`, `gluten`, `egg`, `soy`, `shellfish`. Everyday words such as "prawns" work too.
 - `city`: `Bengaluru`, `Chennai`, `Delhi`, `Hyderabad`, `Mumbai` or `Pune`
 
-## Run it
+## Setup
 
 You need [uv](https://docs.astral.sh/uv/) and Node 22 or newer.
 
@@ -64,7 +75,7 @@ cp .env.example .env
 uv run uvicorn twiggy.main:app --port 8000
 ```
 
-Open http://localhost:8000. The API docs are at `/api/docs`.
+Open http://localhost:8000. The API docs are at `/api/docs`. The test logins work there too. Every setting is explained in [.env.example](.env.example), and none has to be changed to start.
 
 The API, MCP server and basic ordering chat work locally without a language model or API key. For richer conversations, optionally set `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` in `.env` to any OpenAI-compatible service that supports tool calls. `.env.example` lists addresses for Gemini, Groq, OpenRouter and Ollama.
 
@@ -157,6 +168,24 @@ npx @modelcontextprotocol/inspector --cli https://twiggy-genie-rbpu.onrender.com
 
 Inputs and outputs are typed. A refusal is `{"error": {"code": ..., "message": ...}}`, written so that an assistant can recover from it.
 
+## Feature status
+
+| | Requirement | Status | Where to look |
+| --- | --- | --- | --- |
+| M1 | Sign up, log in, profile with address, diet, allergens and budget | Done | `twiggy/api/auth.py` |
+| M2 | Search filters, delivery time, menus, carts, order lifecycle, closed restaurants refused | Done | `twiggy/domain/catalog.py`, `cart.py`, `orders.py` |
+| M3 | MCP server with typed tools, a token per user and a confirmation id for every order | Done. Connected from Claude Code. | `twiggy/mcp_server.py` |
+| M4 | Genie: multi-turn edits, one clarifying question, preview and "yes" before ordering | Done | `twiggy/agent/` |
+| M5 | Guardrails in code: allergens, diet, second yes above ₹2,000, injected text | Done | `twiggy/domain/policy.py`, `sanitize.py` |
+| M6 | Evals: 46 conversations, results below | Done with a local model and with none. Not run in full on the hosted model. | `evals/run_evals.py` |
+| G1 | Streaming replies with a tool-call trace | Done | Chat |
+| G2 | Memory of past orders ("my usual") | Done | Chat, `get_past_orders` |
+| G3 | Live order tracking in the chat | Done | Chat, server-sent events |
+| Bonus | Voice in and out | Built. Tested with simulated speech, not yet with a real microphone. | Chat, in Chrome |
+| Bonus | Hinglish | Done | Chat |
+| Bonus | Group orders from a shared link | Done | "Invite friends to add dishes" |
+| Bonus | Suggestions by time and weather | Done | Empty chat |
+
 ## Safety rules
 
 These are enforced in code, for every client:
@@ -233,6 +262,28 @@ Some requests have no exact answer, so Genie says so and offers a safe alternati
 - It runs as one process. ARCHITECTURE.md says what more than one would need.
 - Voice uses the browser's own speech features, which work best in Chrome.
 - No real food, payment or delivery is involved.
+
+## AI usage log
+
+AI wrote most of this project's code, tests and documents. The author chose what to build, gave the direction, supplied accounts and keys, and decided what to accept.
+
+| When | Tool | Used for | Why |
+| --- | --- | --- | --- |
+| 21 Dec | Claude Code (Claude Opus and Sonnet) | Architecture, database, commerce API, MCP server, Genie, tests and eval script | One tool that could write the code, run it and read its own failures |
+| 21 Dec | Codex | A redesign of the web app, the ordering path that needs no model, suggestions, the browser test | A second tool on the same folder, for the look and for working with no model quota |
+| 21 Dec | Claude Code, as reviewer | Two separate reviews that looked for ways to break the safety rules | A fresh look finds what the author of the code misses |
+| 21–22 Dec | Claude Code | Deployment files, Bonus tags, chat history sidebar, README and ARCHITECTURE.md | It already knew the project and could test each change on the live site |
+| In the app | `qwen2.5:7b` through Ollama | The full eval run | Free, with no quota, and weak enough to show which rules must live in code |
+| In the app | `openai/gpt-oss-120b` through Groq | Genie on the live site | Free, fast and supports tool calls |
+
+**What the AI got wrong, and what caught it**
+
+- The two reviews found 24 problems, all fixed. Examples: "I'm allergic to paneer" typed in chat could still end in a paneer order, "do kar do" (make it two) counted as a yes, and "please don't add it" added the dish.
+- Eval runs caught the failures listed under [Evals](#evals), such as one plate ordered for "biryani for two". Each is now fixed in code, with a test.
+- The README once named a Groq model that the key could not use. A real call showed it.
+- An example command with `YOUR_TOKEN` in it was run as it stood and saved a useless token. The command now asks for the token.
+
+**Rules followed:** no key, password or personal detail goes into the repository, a rule that protects the user is never left to a prompt, and numbers are reported only from a run that happened. Commits made with Claude Code say so in their message.
 
 ## Licence
 

@@ -133,7 +133,28 @@ The sidebar lists a user's chats, latest first, and any of them can be opened an
 | Group orders | A shared link that lasts 3 hours, for up to 20 guests. A dish must be safe for the guest and fit the host's profile. Only the host sees the address and can place the order. |
 | Time and weather | Fixed rules in `domain/suggestions.py`, run through the normal safe search. Open-Meteo is asked for the city centre, never the user's location. If it does not answer in 2 seconds, the ideas use the time alone. |
 
-## Data
+## Data model
+
+```mermaid
+erDiagram
+  users ||--o{ api_tokens : "logs in with"
+  users ||--|| carts : has
+  users ||--o{ order_previews : approves
+  users ||--o{ orders : places
+  users ||--o{ chat_sessions : keeps
+  users ||--o{ group_orders : hosts
+  restaurants ||--o{ dishes : sells
+  restaurants |o--o{ carts : "fills, one at a time"
+  restaurants ||--o{ orders : cooks
+  carts ||--o{ cart_items : holds
+  dishes ||--o{ cart_items : "is in"
+  order_previews ||--o| orders : "is used once by"
+  orders ||--o{ order_items : lists
+  orders ||--o{ order_events : records
+  chat_sessions ||--o{ chat_messages : contains
+  group_orders ||--o{ group_guests : invites
+```
+
 
 | Table | Holds |
 | --- | --- |
@@ -158,11 +179,12 @@ The sidebar lists a user's chats, latest first, and any of them can be opened an
 
 Results and commands are in the [README](README.md#tests).
 
-## Choices and their limits
+## Trade-offs
 
 - **Free hosting.** Render's free server sleeps after 15 idle minutes, so the next visit waits about a minute, and its free database is deleted after 30 days. `DATABASE_URL` can point to any other Postgres.
 
 - **Browser security.** Every response carries a content policy that allows only this site's own scripts, styles and fonts, plus `nosniff` and no framing. The one exception is `/api/docs`, which loads Swagger from a CDN. Cookies are HttpOnly and SameSite=Lax. Hashed asset files are cached for a year, and `index.html` never is.
+- **Public test logins.** The README prints the password of two shared accounts so that anyone can look around. They hold nothing private and are reset at every start. `TEST_LOGINS_ENABLED=false` stops creating them.
 - **Open test tokens.** `/api/eval/token` needs no login, as the brief requires. It allows 300 calls a minute per address and 600 new accounts a minute in total. The total exists because a caller can fake the address header.
 - **Shared model quota.** Model calls are capped for all users together (`LLM_CALLS_PER_MINUTE`, `LLM_CALLS_PER_DAY`). Beyond the cap, or when every provider fails, Genie answers with its built-in path instead.
 - **One change at a time per user.** Cart and order calls take a lock per user, and Postgres also locks the cart row. Assistants send tool calls in parallel, so without it two first calls could collide.

@@ -50,6 +50,8 @@ class Settings(BaseSettings):
     sim_tick_seconds: float = 1.0
 
     eval_token_enabled: bool = True
+    # Creates the public test logins listed in the README.
+    test_logins_enabled: bool = True
 
     llm_base_url: str = ""
     llm_api_key: SecretStr = SecretStr("")
