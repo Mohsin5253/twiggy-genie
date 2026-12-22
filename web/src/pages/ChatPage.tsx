@@ -12,13 +12,21 @@ import { Bonus } from "../components/Bonus";
 import { ChatHistory } from "../components/ChatHistory";
 import { canSpeak, speak, useDictation } from "../voice";
 
+const NARROW = "(max-width: 58rem)"; // the same breakpoint as styles.css
+const SIDEBAR_KEY = "twiggy-sidebar";
+
+function sidebarStartsOpen(): boolean {
+  return !window.matchMedia(NARROW).matches && localStorage.getItem(SIDEBAR_KEY) !== "closed";
+}
+
 export function ChatPage({ profile }: { profile: Profile }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [readAloud, setReadAloud] = useState(false);
   const [slipOpen, setSlipOpen] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false); // narrow screens only: the list replaces the chat
+  const [historyOpen, setHistoryOpen] = useState(sidebarStartsOpen);
+  const historyMoved = useRef(false); // the person opened or closed it, so focus follows
   const [listVersion, setListVersion] = useState(0);
   const [activeId, setActiveId] = useState<string | null>(sessionStorage.getItem(CHAT_KEY));
   const chatId = useRef(sessionStorage.getItem(CHAT_KEY));
@@ -97,6 +105,31 @@ export function ChatPage({ profile }: { profile: Profile }) {
     if (chatId.current) loadChat(chatId.current, false);
   }, [loadChat]);
 
+  useEffect(() => {
+    const narrow = window.matchMedia(NARROW);
+    const reset = () => setHistoryOpen(sidebarStartsOpen()); // crossing the breakpoint must not leave the list over the chat
+    narrow.addEventListener("change", reset);
+    return () => narrow.removeEventListener("change", reset);
+  }, []);
+
+  useEffect(() => {
+    if (!historyMoved.current) return;
+    historyMoved.current = false;
+    document.querySelector<HTMLElement>(historyOpen ? ".history-close" : ".history-toggle")?.focus();
+  }, [historyOpen]);
+
+  const toggleHistory = (open: boolean) => {
+    historyMoved.current = true;
+    setHistoryOpen(open);
+    // On a wide screen the choice is remembered; a phone always starts on the chat.
+    if (!window.matchMedia(NARROW).matches) localStorage.setItem(SIDEBAR_KEY, open ? "open" : "closed");
+  };
+
+  /** On a phone the list covers the chat, so it gets out of the way once something is picked. */
+  const uncoverChat = () => {
+    if (window.matchMedia(NARROW).matches) setHistoryOpen(false);
+  };
+
   /** An earlier chat from the sidebar: its words come back and the next message carries on from them. */
   const openChat = (id: string) => {
     if (sending.current) return;
@@ -105,7 +138,7 @@ export function ChatPage({ profile }: { profile: Profile }) {
     sessionStorage.setItem(CHAT_KEY, id);
     setMessages([]);
     setSlipOpen(false);
-    setHistoryOpen(false);
+    uncoverChat();
     loadChat(id, true);
   };
 
@@ -130,7 +163,7 @@ export function ChatPage({ profile }: { profile: Profile }) {
     setActiveId(null);
     sessionStorage.removeItem(CHAT_KEY);
     setMessages([]);
-    setHistoryOpen(false);
+    uncoverChat();
   };
 
   const slip = (
@@ -156,8 +189,24 @@ export function ChatPage({ profile }: { profile: Profile }) {
         onOpen={openChat}
         onNew={startOver}
         onDeleted={(id) => id === chatId.current && startOver()}
+        onClose={() => toggleHistory(false)}
       />
       <main className="chat">
+        {!historyOpen && (
+          <div className="chat-top">
+            <button
+              type="button"
+              className="history-toggle"
+              aria-label="Earlier chats"
+              title="Earlier chats"
+              aria-expanded="false"
+              aria-controls="chat-history"
+              onClick={() => toggleHistory(true)}
+            >
+              <Icon name="menu" />
+            </button>
+          </div>
+        )}
         <div className="messages" aria-live="polite" aria-busy={busy}>
           {messages.length === 0 && <Ideas profile={profile} onPick={send} />}
           {messages.map((m) => (
@@ -185,9 +234,6 @@ export function ChatPage({ profile }: { profile: Profile }) {
               <input type="checkbox" checked={readAloud} onChange={(e) => setReadAloud(e.target.checked)} /> Read replies aloud <Bonus what="voice" />
             </label>
           )}
-          <button type="button" className="quiet history-toggle" aria-expanded={historyOpen} onClick={() => setHistoryOpen(true)}>
-            Earlier chats
-          </button>
           {messages.length > 0 && (
             <button type="button" className="quiet" disabled={busy} onClick={startOver}>
               New chat

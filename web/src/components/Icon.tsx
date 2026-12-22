@@ -4,6 +4,8 @@ const PATHS = {
   send: "M12 20V5M5.5 11.5 12 5l6.5 6.5",
   check: "m5 12.5 4.5 4.5L19 7.5",
   close: "m6 6 12 12M18 6 6 18",
+  menu: "M4 7h16M4 12h16M4 17h16",
+  trash: "M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v5M14 11v5",
 } as const;
 
 export function Icon({ name }: { name: keyof typeof PATHS }) {

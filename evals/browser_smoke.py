@@ -117,6 +117,13 @@ def main() -> None:
         expect(page.get_by_text("Shall I add", exact=False).last).to_be_visible(timeout=20000)
         expect(chats.locator("li")).to_have_count(2)  # carrying on did not start a third chat
         capture(page, "history-desktop")
+        # The cross closes the sidebar and the hamburger brings it back.
+        page.get_by_role("button", name="Close sidebar").click()
+        expect(chats).to_be_hidden()
+        capture(page, "history-closed-desktop")
+        page.get_by_role("button", name="Earlier chats").click()
+        expect(chats).to_be_visible()
+        expect(page.get_by_role("button", name="Earlier chats")).to_have_count(0)
         chats.locator("li").first.get_by_role("button", name="Delete chat:", exact=False).click()
         chats.get_by_role("button", name="Delete", exact=True).click()
         expect(chats.locator("li")).to_have_count(1)
@@ -150,6 +157,9 @@ def main() -> None:
         page.get_by_role("button", name="Earlier chats").click()
         expect(page.get_by_role("navigation", name="Your chats").locator("li")).to_have_count(1)
         capture(page, "history-mobile")
+        page.get_by_role("button", name="Close sidebar").click()
+        expect(page.get_by_role("textbox", name="Message to Genie")).to_be_visible()
+        page.get_by_role("button", name="Earlier chats").click()
         page.get_by_role("navigation", name="Your chats").get_by_role("button", name="New chat").click()
         expect(page.locator(".ideas li").first).to_be_visible()
         say(page, "kuch teekha 300 ke andar, bina moongfali")

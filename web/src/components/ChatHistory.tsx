@@ -22,9 +22,10 @@ type Props = {
   onOpen: (id: string) => void;
   onNew: () => void;
   onDeleted: (id: string) => void;
+  onClose: () => void;
 };
 
-export function ChatHistory({ activeId, busy, version, onOpen, onNew, onDeleted }: Props) {
+export function ChatHistory({ activeId, busy, version, onOpen, onNew, onDeleted, onClose }: Props) {
   const [chats, setChats] = useState<SavedChat[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -56,10 +57,15 @@ export function ChatHistory({ activeId, busy, version, onOpen, onNew, onDeleted 
   };
 
   return (
-    <nav className="history" aria-label="Your chats">
-      <button type="button" className="history-new" disabled={busy} onClick={onNew}>
-        New chat
-      </button>
+    <nav className="history" id="chat-history" aria-label="Your chats">
+      <div className="history-top">
+        <button type="button" className="history-new" disabled={busy} onClick={onNew}>
+          New chat
+        </button>
+        <button type="button" className="history-close" aria-label="Close sidebar" title="Close sidebar" onClick={onClose}>
+          <Icon name="close" />
+        </button>
+      </div>
       {failed && <p className="history-note">Your chats could not be loaded. Try again in a moment.</p>}
       {chats && chats.length === 0 && !failed && (
         <p className="history-note">Your chats will appear here. Open one later to carry on ordering.</p>
@@ -96,7 +102,7 @@ export function ChatHistory({ activeId, busy, version, onOpen, onNew, onDeleted 
                   disabled={busy}
                   onClick={() => setConfirming(chat.id)}
                 >
-                  <Icon name="close" />
+                  <Icon name="trash" />
                 </button>
               </>
             )}

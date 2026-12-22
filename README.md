@@ -14,7 +14,7 @@ Beyond the required API, tools and chat:
 
 - Replies stream in, and each tool call is a line in the chat that opens to show its arguments and result.
 - "My usual" and "same as last time" work from past orders.
-- **Earlier chats** sit in a sidebar (a page of their own on a phone). Open one to see what was said and carry on ordering from it, start a new chat, or delete one. A confirmation that has run out is never reused: saying yes in an old chat asks for a fresh preview first. Over REST: `GET /api/chat` lists chats, `GET /api/chat/{id}` reads one, `DELETE /api/chat/{id}` removes one.
+- **Earlier chats** sit in a sidebar (a page of their own on a phone). The cross closes it and the menu button (☰) opens it again. Open one to see what was said and carry on ordering from it, start a new chat, or delete one. A confirmation that has run out is never reused: saying yes in an old chat asks for a fresh preview first. Over REST: `GET /api/chat` lists chats, `GET /api/chat/{id}` reads one, `DELETE /api/chat/{id}` removes one.
 - The order's status changes live beside the chat.
 
 The four bonus features, each marked with a yellow **Bonus** tag on the landing page and in the chat:
