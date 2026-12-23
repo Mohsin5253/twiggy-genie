@@ -23,6 +23,7 @@ class ToolResult:
     ok: bool
     data: dict[str, Any]  # structured output, or the error object
     milliseconds: int
+    plain: str = ""  # a refusal in words for the user; `data` keeps the ones for assistants
 
     @property
     def error_code(self) -> str | None:

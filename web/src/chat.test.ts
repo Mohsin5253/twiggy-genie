@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { readEvents } from "./api";
-import { applyEvent, describeTool, newMessage } from "./chat";
+import { applyEvent, describeTool, newMessage, whyRefused } from "./chat";
 
 function stream(bytes: Uint8Array, size: number) {
   return new ReadableStream<Uint8Array>({
@@ -35,4 +35,15 @@ test("a tool call is described in plain words", () => {
   let message = applyEvent(newMessage("genie"), { name: "tool_start", data: start });
   message = applyEvent(message, { name: "tool_end", data: { id: "1", ok: true, result: { match: "exact", restaurants: [{}] } } });
   expect(describeTool(message.tools[0]!)).toBe("Searched “dosa”, under ₹300, no tree nut: 1 place found");
+});
+
+test("a refused step shows the plain reason, never the wording meant for assistants", () => {
+  const start = { id: "1", name: "place_order", by: "code", arguments: {} };
+  const error = { code: "CART_CHANGED", message: "Call preview_order and show it again." };
+  const refused = (end: object) =>
+    applyEvent(applyEvent(newMessage("genie"), { name: "tool_start", data: start }), { name: "tool_end", data: { id: "1", ...end } }).tools[0]!;
+  expect(whyRefused(refused({ ok: false, error, plain: "Your cart changed." }))).toBe("Your cart changed.");
+  // Vercel can serve the new page a little before the API is deployed.
+  expect(whyRefused(refused({ ok: false, error }))).toBe("This step did not go through.");
+  expect(whyRefused(refused({ ok: true, error: null, plain: null }))).toBe("");
 });

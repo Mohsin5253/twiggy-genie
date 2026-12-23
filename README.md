@@ -166,7 +166,7 @@ npx @modelcontextprotocol/inspector --cli https://twiggy-genie-rbpu.onrender.com
 | `track_order`, `cancel_order` | Follow or cancel an order |
 | `get_past_orders` | Order history and the user's usual |
 
-Inputs and outputs are typed. A refusal is `{"error": {"code": ..., "message": ...}}`, written so that an assistant can recover from it.
+Inputs and outputs are typed. A refusal is `{"error": {"code": ..., "message": ...}}`, written so that an assistant can recover from it. Genie's chat does not repeat those messages to people: it has its own plain sentence for each code in `twiggy/agent/refusals.py`.
 
 ## Feature status
 
@@ -273,6 +273,7 @@ AI wrote most of this project's code, tests and documents. The author chose what
 | 21 Dec | Codex | A redesign of the web app, the ordering path that needs no model, suggestions, the browser test | A second tool on the same folder, for the look and for working with no model quota |
 | 21 Dec | Claude Code, as reviewer | Two separate reviews that looked for ways to break the safety rules | A fresh look finds what the author of the code misses |
 | 21–22 Dec | Claude Code | Deployment files, Bonus tags, chat history sidebar, README and ARCHITECTURE.md | It already knew the project and could test each change on the live site |
+| 23 Dec | Claude Code (Claude Opus) | Plain wording in the chat when an order or cart change is refused, with tests | The chat was repeating messages written for AI assistants, such as "Call preview_order and show it again" |
 | In the app | `qwen2.5:7b` through Ollama | The full eval run | Free, with no quota, and weak enough to show which rules must live in code |
 | In the app | `openai/gpt-oss-120b` through Groq | Genie on the live site | Free, fast and supports tool calls |
 

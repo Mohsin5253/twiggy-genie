@@ -37,6 +37,7 @@ from twiggy.agent.gate import (
 )
 from twiggy.agent.llm import LLMUnavailable, Reply, stream_reply
 from twiggy.agent.prompts import system_message, user_message
+from twiggy.agent.refusals import explain
 from twiggy.agent.tools import ToolResult, TwiggyTools, connect, for_model
 from twiggy.config import get_settings
 from twiggy.db import session_scope
@@ -175,7 +176,7 @@ class Turn:
         cart = (await self.tools.call("view_cart", {})).data
         if said_yes and cart["items"] and not self.state.just_asked:
             # The user is confirming, but not a preview they can see. Show it instead of guessing.
-            async for event in self._preview():
+            async for event in self._preview(say_why=True):
                 yield event
             if self.state.pending:
                 yield self._say("Here is your order as it stands.")
@@ -261,7 +262,7 @@ class Turn:
                 if not isinstance(event, ToolResult):
                     yield event
                 elif not event.ok:
-                    yield self._say(f"I could not do that. {event.data['message']}")
+                    yield self._say(f"I could not do that. {event.plain}")
                     return
         yield self._say(f"I removed {'one ' if one_less else ''}{_names(chosen)}.")
         if len(cart["items"]) > len(chosen) or (one_less and chosen[0]["quantity"] > 1):
@@ -322,7 +323,7 @@ class Turn:
                 yield event
             return
         if cart["items"] and re.search(r"\b(?:review|preview|bill|total|cart|place the order)\b", text):
-            async for event in self._preview():
+            async for event in self._preview(say_why=True):
                 yield event
             if self.state.pending:
                 yield self._ask_for_yes()
@@ -424,7 +425,7 @@ class Turn:
                 if not isinstance(event, ToolResult):
                     yield event
                 elif not event.ok:
-                    yield self._say(f"I could not add {item['name']}. {event.data['message']}")
+                    yield self._say(f"I could not add {item['name']}. {event.plain}")
                 else:
                     added = True
         if added:
@@ -620,7 +621,7 @@ class Turn:
                 )
                 return
             elif not event.ok:
-                yield self._say(f"I could not do that. {event.data['message']}")
+                yield self._say(f"I could not do that. {event.plain}")
                 return
         if proposed.tool == "cancel_order":
             yield self._say("Your order has been cancelled.")
@@ -694,6 +695,8 @@ class Turn:
             self.usage.tool_calls += 1
             if result.ok and (name == "add_to_cart" or (name == "update_cart_item" and self.new_quantity)):
                 self.state.limits.quantity = None
+        if not result.ok:
+            result.plain = await explain(result.data)
         yield (
             "tool_end",
             {
@@ -701,6 +704,7 @@ class Turn:
                 "name": name,
                 "ok": result.ok,
                 "error": None if result.ok else result.data,
+                "plain": None if result.ok else result.plain,
                 "ms": result.milliseconds,
                 "result": result.data if result.ok else None,
             },
@@ -724,7 +728,9 @@ class Turn:
                 self.new.append({"role": "tool", "tool_call_id": call_id, "content": for_model(name, event)})
             yield event
 
-    async def _preview(self) -> AsyncIterator[Event]:
+    async def _preview(self, *, say_why: bool = False, told: str | None = None) -> AsyncIterator[Event]:
+        """Show the order as it stands. `say_why` is for replies written by code alone, where a refused
+        preview would otherwise be silence. `told` is a refusal code the user has just been told about."""
         self.state.pending = None
         async for event in self._code_call("preview_order", {}):
             if not isinstance(event, ToolResult):
@@ -734,6 +740,8 @@ class Turn:
                     confirmation_id=event.data["confirmation_id"], total=event.data["total"]
                 )
                 yield "preview", event.data
+            elif say_why and event.error_code != told:
+                yield self._say(event.plain)
 
     async def _place(self, pending: Pending) -> AsyncIterator[Event]:
         result: ToolResult | None = None
@@ -762,8 +770,8 @@ class Turn:
                 f"Are you sure? Reply **yes** again to place it for ₹{result.data['total']}."
             )
         else:
-            yield self._say(f"I could not place that. {result.data['message']}")
-            async for event in self._preview():
+            yield self._say(f"I could not place that. {result.plain}")
+            async for event in self._preview(say_why=True, told=result.error_code):
                 yield event
             if self.state.pending:
                 yield self._ask_for_yes()

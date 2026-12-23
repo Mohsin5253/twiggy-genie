@@ -10,7 +10,9 @@ export interface ToolCall {
   ok?: boolean;
   ms?: number;
   result?: any;
+  /** `message` is written for AI assistants. People are shown `plain`. */
   error?: { code: string; message: string } | null;
+  plain?: string | null;
 }
 export interface Message {
   id: string;
@@ -97,6 +99,11 @@ export function describeTool(tool: ToolCall): string {
     default:
       return tool.name;
   }
+}
+
+/** Why a step was refused, in words for people. Empty when it was not. */
+export function whyRefused(tool: ToolCall): string {
+  return tool.ok === false ? tool.plain || "This step did not go through." : "";
 }
 
 export const STATUS_TEXT: Record<OrderStatus, string> = {

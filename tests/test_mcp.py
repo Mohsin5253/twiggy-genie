@@ -116,6 +116,8 @@ async def test_expired_confirmation_is_refused(mcp_user):
         )
     error = await user.refused("place_order", confirmation_id=preview["confirmation_id"])
     assert error["code"] == "CONFIRMATION_EXPIRED"
+    # Assistants act on these words. The chat has its own, in twiggy/agent/refusals.py.
+    assert error["message"] == "This confirmation id has expired. Call preview_order again."
 
 
 async def test_changing_the_cart_cancels_the_confirmation(mcp_user):
@@ -124,7 +126,10 @@ async def test_changing_the_cart_cancels_the_confirmation(mcp_user):
     preview = await user.call("preview_order")
     await user.call("update_cart_item", dish_id="D0001", quantity=2)
     error = await user.refused("place_order", confirmation_id=preview["confirmation_id"])
-    assert error["code"] == "CART_CHANGED"
+    assert error == {
+        "code": "CART_CHANGED",
+        "message": "The cart or address changed after this preview. Call preview_order and show it again.",
+    }
 
 
 async def test_price_change_cancels_the_confirmation(mcp_user):

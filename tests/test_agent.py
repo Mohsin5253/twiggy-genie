@@ -4,6 +4,7 @@ The fake model is an OpenAI-compatible HTTP server. Each test queues the replies
 """
 
 import json
+import re
 from collections.abc import AsyncIterator
 from datetime import timedelta
 from typing import Any
@@ -15,9 +16,10 @@ from sqlalchemy import update
 
 from twiggy.agent import loop
 from twiggy.agent.llm import Reply
+from twiggy.agent.refusals import plain_refusal
 from twiggy.config import get_settings
 from twiggy.db import session_scope
-from twiggy.models import OrderPreview, utcnow
+from twiggy.models import OrderPreview, Restaurant, utcnow
 
 Json = dict[str, Any]
 
@@ -127,9 +129,9 @@ async def _dish(chat: Chat, **search: Any) -> Json:
     return dict(found["restaurants"][0]["matching_dishes"][0])
 
 
-async def _with_preview(chat: Chat, model: FakeModel) -> Json:
-    dish = await _dish(chat)
-    model.call("search_restaurants", query="dosa").call("add_to_cart", dish_id=dish["dish_id"])
+async def _with_preview(chat: Chat, model: FakeModel, **search: Any) -> Json:
+    dish = await _dish(chat, **search)
+    model.call("search_restaurants", query=dish["name"]).call("add_to_cart", dish_id=dish["dish_id"])
     model.say("Crisp and well rated.")
     turn = await chat.send("I want a dosa")
     assert turn.one("preview")["total"] == dish["price"]
@@ -686,3 +688,124 @@ async def test_free_local_second_restaurant_asks_to_replace_the_cart() -> None:
 async def test_a_silent_model_still_gets_an_answer(chat: Chat, model: FakeModel) -> None:
     model.say("").say("")
     assert (await chat.send("I want a dosa")).text.strip()
+
+
+# Wording written for assistants. None of it may reach the person in the chat.
+_FOR_ASSISTANTS = re.compile(
+    r"_|\bthe user\b|confirmation id|\bcall\b|\bsuggest a\b|\bon this account\b|\bD\d{4}\b|\bcnf\b", re.I
+)
+
+
+async def _rest(chat: Chat, method: str, path: str, body: Json | None = None) -> Json:
+    async with httpx2.AsyncClient(base_url=BASE, headers=chat.headers) as http:
+        response = await http.request(method, path, json=body)
+    assert response.status_code < 300, response.text
+    return dict(response.json())
+
+
+def _held_back(turn: TurnResult, code: str) -> str:
+    """The order was refused with this code, and both the reply and the step list say so in plain words."""
+    held = next(e for e in turn.all("tool_end") if e["name"] == "place_order")
+    assert held["error"]["code"] == code
+    assert turn.all("order") == []
+    assert turn.text.startswith(f"I could not place that. {held['plain']}")
+    for words in (turn.text, *(e["plain"] for e in turn.all("tool_end") if not e["ok"])):
+        assert words and not _FOR_ASSISTANTS.search(words), words
+    return turn.text
+
+
+async def test_a_cart_changed_elsewhere_is_explained_and_shown_again(chat: Chat, model: FakeModel) -> None:
+    dish = await _with_preview(chat, model)
+    await _rest(chat, "PUT", f"/api/cart/items/{dish['dish_id']}", {"quantity": 2})
+    turn = await chat.send("yes")
+    text = _held_back(turn, "CART_CHANGED")
+    assert "changed" in text and text.endswith("Reply **yes** to confirm.")
+    assert turn.one("preview")["total"] == dish["price"] * 2
+    assert await chat.orders() == []
+
+
+async def test_a_cart_emptied_elsewhere_is_not_a_dead_end(chat: Chat, model: FakeModel) -> None:
+    await _with_preview(chat, model)
+    await _rest(chat, "DELETE", "/api/cart")
+    turn = await chat.send("yes")
+    assert "Your cart is empty" in _held_back(turn, "CART_CHANGED")
+    assert turn.all("preview") == []
+    assert await chat.orders() == []
+
+
+async def test_an_expired_preview_is_explained_in_plain_words(chat: Chat, model: FakeModel) -> None:
+    await _with_preview(chat, model)
+    async with session_scope() as session:
+        await session.execute(
+            update(OrderPreview)
+            .where(OrderPreview.used_at.is_(None))
+            .values(expires_at=utcnow() - timedelta(minutes=1))
+        )
+    assert "too long ago" in _held_back(await chat.send("yes"), "CONFIRMATION_EXPIRED")
+
+
+async def test_an_order_already_placed_elsewhere_is_explained(chat: Chat, model: FakeModel) -> None:
+    await _with_preview(chat, model)
+    preview = await _rest(chat, "POST", "/api/orders/preview")  # another tab orders the same cart
+    await _rest(chat, "POST", "/api/orders", {"confirmation_id": preview["confirmation_id"]})
+    assert "already been placed" in _held_back(await chat.send("yes"), "CONFIRMATION_USED")
+    assert len(await chat.orders()) == 1
+
+
+async def test_a_restaurant_that_closed_is_named_once(chat: Chat, model: FakeModel) -> None:
+    await _with_preview(chat, model)
+    cart = await _rest(chat, "GET", "/api/cart")
+    closing = update(Restaurant).where(Restaurant.id == cart["restaurant_id"])
+    async with session_scope() as session:
+        await session.execute(closing.values(is_open=False))
+    try:
+        turn = await chat.send("yes")
+        again = await chat.send("yes")  # nothing is waiting for a yes now, but silence is no answer
+    finally:
+        async with session_scope() as session:
+            await session.execute(closing.values(is_open=True))
+    assert _held_back(turn, "RESTAURANT_CLOSED").count(f"{cart['restaurant_name']} is closed") == 1
+    assert f"{cart['restaurant_name']} is closed" in again.text
+    assert await chat.orders() == []
+
+
+async def test_a_dish_that_became_unsafe_is_named_with_the_reason(chat: Chat, model: FakeModel) -> None:
+    dish = await _with_preview(chat, model, q="paneer")
+    await _rest(chat, "PATCH", "/api/profile", {"allergens": dish["allergens"][:1]})
+    text = _held_back(await chat.send("yes"), "DISH_BLOCKED")
+    assert dish["name"] in text and f"contains {dish['allergens'][0].replace('_', ' ')}" in text
+    assert await chat.orders() == []
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        ({"code": "CART_EMPTY"}, "cart is empty"),
+        ({"code": "CART_CHANGED"}, "changed"),
+        ({"code": "CONFIRMATION_INVALID"}, "no longer valid"),
+        ({"code": "CONFIRMATION_USED"}, "already been placed"),
+        ({"code": "CONFIRMATION_EXPIRED"}, "too long ago"),
+        ({"code": "SECOND_CONFIRMATION_REQUIRED", "total": 2400}, "₹2400"),
+        ({"code": "RESTAURANT_CLOSED"}, "Dosa House is closed"),
+        ({"code": "OUT_OF_DELIVERY_AREA"}, "Dosa House does not deliver"),
+        ({"code": "DISH_BLOCKED", "reasons": ["contains tree_nut"]}, "contains tree nut"),
+        ({"code": "OVER_ORDER_LIMIT", "total": 400, "max_total": 300}, "₹400, over the ₹300"),
+        ({"code": "INVALID_QUANTITY"}, "up to 50"),
+        ({"code": "DISH_NOT_FOUND"}, "menu"),
+        ({"code": "RESTAURANT_NOT_FOUND"}, "restaurant"),
+        ({"code": "NOT_IN_CART"}, "not in your cart"),
+        ({"code": "DIFFERENT_RESTAURANT", "current_restaurant_name": "Idli Hut"}, "Idli Hut"),
+        ({"code": "ORDER_NOT_FOUND"}, "find"),
+        ({"code": "CANNOT_CANCEL", "status_now": "OUT_FOR_DELIVERY"}, "already on the way"),
+        ({"code": "BLOCKED_BY_GENIE"}, "skipped"),
+        ({"code": "BAD_ARGUMENTS"}, "did not work"),
+        ({"code": "SOMETHING_NEW"}, "did not work"),
+    ],
+)
+def test_every_refusal_has_plain_words(error: Json, expected: str) -> None:
+    raw = "Ask the user, then call preview_order with replace_cart=true."
+    words = plain_refusal({"message": raw, **error}, name="Dosa House")
+    assert expected in words
+    assert not _FOR_ASSISTANTS.search(words)
+    unnamed = plain_refusal({"message": raw, **error})
+    assert "Dosa House" not in unnamed and not _FOR_ASSISTANTS.search(unnamed)

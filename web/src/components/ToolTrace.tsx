@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { describeTool, type ToolCall } from "../chat";
+import { describeTool, whyRefused, type ToolCall } from "../chat";
 
 /** What Genie did, one readable line per tool call. Opening a line shows the exact call and result. */
 export function ToolTrace({ tools }: { tools: ToolCall[] }) {
@@ -13,7 +13,7 @@ export function ToolTrace({ tools }: { tools: ToolCall[] }) {
           <li key={tool.id} data-state={state}>
             <button type="button" aria-expanded={open === tool.id} onClick={() => setOpen(open === tool.id ? null : tool.id)}>
               <span>{describeTool(tool)}</span>
-              {tool.ok === false && <em>{tool.error?.message}</em>}
+              {tool.ok === false && <em>{whyRefused(tool)}</em>}
             </button>
             {open === tool.id && (
               <div className="trace-detail">
