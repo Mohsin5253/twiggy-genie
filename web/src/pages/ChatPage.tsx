@@ -10,7 +10,7 @@ import { CHAT_KEY } from "../App";
 import { useLive } from "../live";
 import { Bonus } from "../components/Bonus";
 import { ChatHistory } from "../components/ChatHistory";
-import { canSpeak, speak, useDictation } from "../voice";
+import { canSpeak, speak, stopSpeaking, useDictation } from "../voice";
 
 const NARROW = "(max-width: 58rem)"; // the same breakpoint as styles.css
 const SIDEBAR_KEY = "twiggy-sidebar";
@@ -38,6 +38,22 @@ export function ChatPage({ profile }: { profile: Profile }) {
   const add = useCallback((message: Message) => setMessages((all) => [...all, message]), []);
   const live = useLive((order) => add(newMessage("update", statusUpdate(order))));
 
+  const voice = useDictation((text, final) => {
+    setDraft(text);
+    if (final) void send(text); // while a reply is still coming, the words stay in the box
+  });
+  const { dictation } = voice;
+
+  // Read when a reply arrives, not when it was asked for, so unticking the box or leaving silences it.
+  const reading = useRef(false);
+  useEffect(() => {
+    reading.current = readAloud;
+    return () => {
+      reading.current = false;
+      stopSpeaking();
+    };
+  }, [readAloud]);
+
   const last = messages.findLast((m) => m.from !== "update");
   // The preview is only good for the cart it was made from.
   const awaitingYes =
@@ -50,6 +66,7 @@ export function ChatPage({ profile }: { profile: Profile }) {
       const said = text.trim();
       if (!said || sending.current) return;
       sending.current = true;
+      dictation?.cancel(); // or late words would go out as a second message
       setBusy(true);
       setDraft("");
       setSlipOpen(false);
@@ -80,9 +97,9 @@ export function ChatPage({ profile }: { profile: Profile }) {
       sending.current = false;
       setBusy(false);
       setListVersion((v) => v + 1); // the chat just used moves to the top of the list
-      if (readAloud) speak(reply.text);
+      if (reading.current && !dictation?.isListening()) speak(reply.text); // the microphone would hear it
     },
-    [add, readAloud],
+    [add, dictation],
   );
 
   const loadChat = useCallback((id: string, replace: boolean) => {
@@ -133,6 +150,7 @@ export function ChatPage({ profile }: { profile: Profile }) {
   /** An earlier chat from the sidebar: its words come back and the next message carries on from them. */
   const openChat = (id: string) => {
     if (sending.current) return;
+    dictation?.cancel(); // what was being said belongs to the chat being left
     chatId.current = id;
     setActiveId(id);
     sessionStorage.setItem(CHAT_KEY, id);
@@ -159,6 +177,7 @@ export function ChatPage({ profile }: { profile: Profile }) {
 
   const startOver = () => {
     if (sending.current) return;
+    dictation?.cancel();
     chatId.current = null;
     setActiveId(null);
     sessionStorage.removeItem(CHAT_KEY);
@@ -227,13 +246,14 @@ export function ChatPage({ profile }: { profile: Profile }) {
           )}
           <div ref={end} />
         </div>
-        <Composer draft={draft} busy={busy} onDraft={setDraft} onSend={send} />
+        <Composer draft={draft} busy={busy} voice={voice} onDraft={setDraft} onSend={send} />
         <div className="under">
           {canSpeak && (
             <label>
               <input type="checkbox" checked={readAloud} onChange={(e) => setReadAloud(e.target.checked)} /> Read replies aloud <Bonus what="voice" />
             </label>
           )}
+          {!voice.dictation && <span>To speak to Genie, open this page in Chrome.</span>}
           {messages.length > 0 && (
             <button type="button" className="quiet" disabled={busy} onClick={startOver}>
               New chat
@@ -306,12 +326,21 @@ function Words({ text }: { text: string }) {
   );
 }
 
-function Composer({ draft, busy, onDraft, onSend }: { draft: string; busy: boolean; onDraft: (t: string) => void; onSend: (t: string) => void }) {
+interface ComposerProps {
+  draft: string;
+  busy: boolean;
+  voice: ReturnType<typeof useDictation>;
+  onDraft: (text: string) => void;
+  onSend: (text: string) => void;
+}
+
+function Composer({ draft, busy, voice, onDraft, onSend }: ComposerProps) {
   const input = useRef<HTMLInputElement>(null);
-  const voice = useDictation((text, final) => {
-    onDraft(text);
-    if (final && !busy) onSend(text);
-  });
+  const { dictation } = voice;
+  const speakOrStop = () => {
+    stopSpeaking(); // or the microphone hears Genie
+    dictation?.toggle();
+  };
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!busy) onSend(draft);
@@ -334,8 +363,8 @@ function Composer({ draft, busy, onDraft, onSend }: { draft: string; busy: boole
           autoComplete="off"
           onChange={(e) => onDraft(e.target.value)}
         />
-        {voice.supported && (
-          <button type="button" className="mic" aria-pressed={voice.listening} aria-label={voice.listening ? "Stop listening" : "Speak"} title="Bonus feature: voice input" onClick={voice.toggle}>
+        {dictation && (
+          <button type="button" className="mic" aria-pressed={voice.listening} aria-label={voice.listening ? "Stop listening" : "Speak"} title="Bonus feature: voice input" onClick={speakOrStop}>
             <Icon name="mic" />
           </button>
         )}

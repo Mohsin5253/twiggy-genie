@@ -128,7 +128,7 @@ The sidebar lists a user's chats, latest first, and any of them can be opened an
 
 | Feature | How it works |
 | --- | --- |
-| Voice | The browser's own speech recognition and speech output (`web/src/voice.ts`), so our server never receives audio. The browser may use its maker's online speech service. Browsers without it do not show the button. |
+| Voice | The browser's own speech recognition and speech output (`web/src/voice.ts`), so our server never receives audio. The browser may use its maker's online speech service. Browsers without it show a line suggesting Chrome in place of the button. Sending, switching chat or leaving the page stops listening, so late words are never sent. |
 | Hinglish | `domain/language.py` reads limits, quantities and allergies, and `agent/gate.py` reads yes and no, before any model runs. |
 | Group orders | A shared link that lasts 3 hours, for up to 20 guests. A dish must be safe for the guest and fit the host's profile. Only the host sees the address and can place the order. |
 | Time and weather | Fixed rules in `domain/suggestions.py`, run through the normal safe search. Open-Meteo is asked for the city centre, never the user's location. If it does not answer in 2 seconds, the ideas use the time alone. |

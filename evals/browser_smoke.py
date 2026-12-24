@@ -6,6 +6,7 @@ Set TWIGGY_BROWSER_URL and CHROME_EXECUTABLE to use a different local port or Ch
 
 import os
 import secrets
+import time
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -15,10 +16,15 @@ URL = os.getenv("TWIGGY_BROWSER_URL", "http://127.0.0.1:8000")
 SPEECH_FIXTURE = """
 window.SpeechRecognition = class {
   start() {
+    const error = window.testSpeechError;
+    if (error) return void setTimeout(() => { this.onerror({error}); this.onend(); }, 50);
+    // abort() does not clear this timer, so words arrive late just as a slow browser would send them.
     setTimeout(() => {
-      this.onresult({results: [Object.assign([{transcript: 'Masala dosa'}], {isFinal: true})]});
+      window.testSpeechDelivered = true;
+      const transcript = window.testTranscript ?? 'Masala dosa';
+      this.onresult({results: [Object.assign([{transcript}], {isFinal: true})]});
       this.onend();
-    }, 100);
+    }, window.testSpeechDelay ?? 100);
   }
   stop() { this.onend(); }
   abort() {}
@@ -30,6 +36,14 @@ window.speechSynthesis.speak = message => { window.testSpokenText = message.text
 def say(page: Page, message: str) -> None:
     page.get_by_role("textbox", name="Message to Genie").fill(message)
     page.get_by_role("button", name="Send", exact=True).click()
+
+
+def wait_until(page: Page, condition: str, seconds: float = 20) -> None:
+    """Playwright's own wait_for_function needs eval, which the site's content policy blocks."""
+    deadline = time.monotonic() + seconds
+    while not page.evaluate(f"Boolean({condition})"):
+        assert time.monotonic() < deadline, f"Timed out waiting for {condition}"
+        page.wait_for_timeout(50)
 
 
 def main() -> None:
@@ -70,11 +84,38 @@ def main() -> None:
         expect(page.locator(".ideas li").first).to_be_visible(timeout=15000)
         capture(page, "chat-desktop")
 
+        # A refused microphone is explained, and the button works again afterwards.
+        speak_button = page.get_by_role("button", name="Speak", exact=True)
+        page.evaluate("window.testSpeechError = 'not-allowed'")
+        speak_button.click()
+        expect(page.get_by_role("alert")).to_contain_text("microphone is blocked")
+        expect(speak_button).to_be_visible()
+        capture(page, "microphone-refused-desktop")
+        # Leaving the page while listening: the words that arrive later are not sent.
+        page.evaluate(
+            "window.testSpeechError = ''; window.testSpeechDelay = 1500; window.testTranscript = 'too late'"
+        )
+        speak_button.click()
+        expect(page.get_by_role("button", name="Stop listening")).to_be_visible()
+        page.get_by_role("link", name="Orders", exact=True).click()
+        wait_until(page, "window.testSpeechDelivered")
+        page.go_back()
+        expect(page.locator(".ideas li").first).to_be_visible(timeout=15000)
+        # Typing and sending while listening sends one message, not two.
+        page.evaluate("window.testSpeechDelivered = false")
+        speak_button.click()
+        say(page, "hello")
+        wait_until(page, "window.testSpeechDelivered")
+        expect(page.locator(".messages .genie .words")).to_have_count(1, timeout=20000)
+        expect(page.locator(".messages .you")).to_have_count(1)
+        expect(page.get_by_role("textbox", name="Message to Genie")).to_have_value("")
+        page.evaluate("window.testSpeechDelay = 100; window.testTranscript = undefined")
+
         # Exercise the browser speech event integration with a deterministic transcript.
         page.get_by_role("checkbox", name="Read replies aloud").check()
-        page.get_by_role("button", name="Speak", exact=True).click()
+        speak_button.click()
         expect(page.get_by_text("Shall I add", exact=False)).to_be_visible(timeout=20000)
-        page.wait_for_function("window.testSpokenText?.includes('Shall I add')")
+        wait_until(page, "window.testSpokenText?.includes('Shall I add')")
         say(page, "yes")
         expect(page.get_by_role("region", name="Order preview")).to_be_visible(timeout=20000)
         capture(page, "cart-desktop")
@@ -169,6 +210,20 @@ def main() -> None:
         expect(landing).to_be_visible()
         capture(page, "landing-mobile")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+        # A browser without speech recognition says how to get it instead of hiding the feature.
+        silent = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+        silent.add_init_script("delete window.SpeechRecognition; delete window.webkitSpeechRecognition;")
+        plain = silent.new_page()
+        plain.goto(URL)
+        plain.get_by_role("link", name="Log in", exact=True).first.click()
+        plain.get_by_label("Email").fill(email)
+        plain.get_by_label("Password").fill(password)
+        plain.get_by_role("button", name="Log in", exact=True).click()
+        expect(plain.get_by_text("open this page in Chrome", exact=False)).to_be_visible(timeout=15000)
+        expect(plain.get_by_role("button", name="Speak", exact=True)).to_have_count(0)
+        assert plain.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        capture(plain, "no-voice-mobile")
         assert not page_errors, page_errors
         browser.close()
         print(

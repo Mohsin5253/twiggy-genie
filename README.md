@@ -205,7 +205,7 @@ uv run pytest -q
 
 Set `TEST_DATABASE_URL` to run them on Postgres. Web tests: `cd web && npm test`.
 
-The browser smoke test exercises signup, login, logout, chat, cart, ordering, group links, suggestions, MCP token management, profile saving, and mobile sizing. It uses simulated speech events for repeatable coverage of the microphone and speech output. Run it against a local app with a disposable database and no model key:
+The browser smoke test exercises signup, login, logout, chat, cart, ordering, group links, suggestions, MCP token management, profile saving, and mobile sizing. It uses simulated speech events for repeatable coverage of the microphone and speech output, including a refused microphone, leaving while listening and a browser without voice input. Run it against a local app with a disposable database and no model key:
 
 ```bash
 uv run --with playwright playwright install chromium
@@ -274,6 +274,7 @@ AI wrote most of this project's code, tests and documents. The author chose what
 | 21 Dec | Claude Code, as reviewer | Two separate reviews that looked for ways to break the safety rules | A fresh look finds what the author of the code misses |
 | 21–22 Dec | Claude Code | Deployment files, Bonus tags, chat history sidebar, README and ARCHITECTURE.md | It already knew the project and could test each change on the live site |
 | 23 Dec | Claude Code (Claude Opus) | Plain wording in the chat when an order or cart change is refused, with tests | The chat was repeating messages written for AI assistants, such as "Call preview_order and show it again" |
+| 24 Dec | Claude Code (Claude Opus) | A review of voice input and output, with fixes and tests that use simulated speech | Words that arrived late could be sent as a second message, and every failure said "I could not hear that" |
 | In the app | `qwen2.5:7b` through Ollama | The full eval run | Free, with no quota, and weak enough to show which rules must live in code |
 | In the app | `openai/gpt-oss-120b` through Groq | Genie on the live site | Free, fast and supports tool calls |
 
