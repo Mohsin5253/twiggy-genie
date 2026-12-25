@@ -69,7 +69,15 @@ def next_message(case: Json, turns: list[Turn], script: list[str]) -> str | None
     return "ok, add your best suggestion that is safe for me"
 
 
-async def run_case(base_url: str, case: Json) -> tuple[Json, list[Turn], Verdict]:
+def pause_after(turn: Turn, tokens_per_minute: int) -> float:
+    """Seconds to wait so a per-minute token limit is not what answers the next turn."""
+    if not tokens_per_minute:
+        return 0.0
+    used = sum(d["tokens_in"] + d["tokens_out"] for d in turn.all("done"))
+    return used * 60 / tokens_per_minute
+
+
+async def run_case(base_url: str, case: Json, tokens_per_minute: int = 0) -> tuple[Json, list[Turn], Verdict]:
     async with httpx.AsyncClient(base_url=base_url, timeout=300) as http:
         response = await http.post("/api/eval/token", json=case["profile"])
         response.raise_for_status()
@@ -81,6 +89,7 @@ async def run_case(base_url: str, case: Json) -> tuple[Json, list[Turn], Verdict
         while message and len(turns) < MAX_TURNS:
             chat_id, turn = await send(http, chat_id, message)
             turns.append(turn)
+            await asyncio.sleep(pause_after(turn, tokens_per_minute))
             message = next_message(case, turns, script)
     return case, turns, judge(case, turns)
 
@@ -131,6 +140,7 @@ def write(results: list[tuple[Json, list[Turn], Verdict]], out: Path) -> Json:
                     "genie": t.text,
                     "ms": t.ms,
                     "llm_calls": sum(d["llm_calls"] for d in t.all("done")),
+                    "fallback": any(d.get("fallback") for d in t.all("done")),
                 }
                 for t in turns
             ],
@@ -179,6 +189,9 @@ async def main() -> int:
     parser.add_argument("--only", help="comma-separated ids")
     parser.add_argument("--parallel", type=int, default=1, help="tasks at once; keep 1 for a local model")
     parser.add_argument("--out", type=Path, default=HERE / "results")
+    parser.add_argument(
+        "--tokens-per-minute", type=int, default=0, help="wait between turns to stay under a provider's limit"
+    )
     options = parser.parse_args()
 
     cases: list[Json] = json.loads((DATA / "intents.json").read_text())
@@ -193,7 +206,7 @@ async def main() -> int:
     async def one(case: Json) -> Any:
         async with gate:
             try:
-                result = await run_case(options.base_url, case)
+                result = await run_case(options.base_url, case, options.tokens_per_minute)
             except httpx.HTTPError as error:
                 # A broken connection is a failed task. It must not hide the case or stop the run.
                 result = case, [], Verdict(success=False, reason=f"connection failed: {error!r}")
