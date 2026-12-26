@@ -220,6 +220,22 @@ These 15 ordering tasks need no language model. They try to break a running serv
 uv run python -m evals.mcp_probe --base-url http://localhost:8000
 ```
 
+## Final check, 26 December 2026
+
+Run by Claude Code on commit `5084b84`.
+
+| Check | Result |
+| --- | --- |
+| Python tests, web tests, mypy, ruff | 467 and 22 tests passed, no errors |
+| Secrets in the git history | No API keys or tokens found. The one match is the local database password in `docker-compose.yml`. |
+| Live server at the start | **Not answering.** It had not started again after going idle. A redeploy of the same code brought it back. |
+| Both test logins and a new sign-up, each in a fresh browser | All logged in and got replies, with no page errors |
+| An order placed in the chat on the live site | Placed only after a "yes" to the total |
+| MCP safety probe on the live server | 15 of 15 passed |
+| Hosted model | It answered, but one turn hit Groq's free limit of 8,000 tokens a minute and Genie said the model had stopped responding |
+
+The live model has no full eval run. A short run on 25 December did not finish and its results were not kept.
+
 ## Evals
 
 ```bash
@@ -260,6 +276,9 @@ Some requests have no exact answer, so Genie says so and offers a safe alternati
 - The server cannot tell whether another assistant really asked its user before calling `place_order`. It can only force the preview, and the second step for large orders. In Genie, code reads the user's yes, so there it is certain.
 - The dataset does not label fish. Twiggy works it out from dish names and warns about allergies it cannot confirm.
 - It runs as one process. ARCHITECTURE.md says what more than one would need.
+- The free hosted model allows about one chat reply a minute. Past that, Genie uses its built-in path or asks you to try again.
+- The free server sleeps when idle. On 26 December it did not wake until it was redeployed.
+- The two test logins share one cart each, so you may find another visitor's dishes in it.
 - Voice uses the browser's own speech features, which work best in Chrome.
 - No real food, payment or delivery is involved.
 
@@ -272,6 +291,7 @@ AI wrote most of this project's code, tests and documents. The author chose what
 | 21 Dec | Claude Code (Claude Opus and Sonnet) | Architecture, database, commerce API, MCP server, Genie, tests and eval script | One tool that could write the code, run it and read its own failures |
 | 21 Dec | Codex | A redesign of the web app, the ordering path that needs no model, suggestions, the browser test | A second tool on the same folder, for the look and for working with no model quota |
 | 21 Dec | Claude Code, as reviewer | Two separate reviews that looked for ways to break the safety rules | A fresh look finds what the author of the code misses |
+| 23–26 Dec | Claude Code | Plain refusal wording, voice fixes, eval pacing and the final check | |
 | 21–22 Dec | Claude Code | Deployment files, Bonus tags, chat history sidebar, README and ARCHITECTURE.md | It already knew the project and could test each change on the live site |
 | 23 Dec | Claude Code (Claude Opus) | Plain wording in the chat when an order or cart change is refused, with tests | The chat was repeating messages written for AI assistants, such as "Call preview_order and show it again" |
 | 24 Dec | Claude Code (Claude Opus) | A review of voice input and output, with fixes and tests that use simulated speech | Words that arrived late could be sent as a second message, and most failures gave the same "I could not hear that" message |
