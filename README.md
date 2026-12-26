@@ -45,7 +45,7 @@ The four bonus features, each marked with a yellow **Bonus** tag on the landing 
 | `veg@twiggy.example` | `twiggy-test-2026` | Vegetarian, peanut allergy, Bengaluru, ₹500 budget |
 | `nonveg@twiggy.example` | `twiggy-test-2026` | Eats everything, no allergies, Mumbai, ₹1,000 budget |
 
-Log in at https://twiggy-ai-order-assistant.vercel.app/login. Everyone shares these two accounts, including their cart, chats and orders, so do not put a real address in them. For a private one, choose "Try it without an account" or sign up. The server creates both accounts at start and puts their profiles back. `TEST_LOGINS_ENABLED=false` stops it doing that.
+Log in at https://twiggy-ai-order-assistant.vercel.app/login. Everyone shares these two accounts, including their cart, chats and orders, so do not put a real address in them. For a private one, choose "Try it without an account" or sign up. The server creates both accounts at start, puts their profiles back and empties their carts. `TEST_LOGINS_ENABLED=false` stops it doing that.
 
 ## Get a test token
 
@@ -222,7 +222,7 @@ uv run python -m evals.mcp_probe --base-url http://localhost:8000
 
 ## Final check, 26 December 2026
 
-Run by Claude Code on commit `5084b84`.
+Run by Claude Code on commit `5084b84`. The check found that the test logins kept old carts, which is fixed in the commit after it.
 
 | Check | Result |
 | --- | --- |
@@ -278,7 +278,7 @@ Some requests have no exact answer, so Genie says so and offers a safe alternati
 - It runs as one process. ARCHITECTURE.md says what more than one would need.
 - The free hosted model allows about one chat reply a minute. Past that, Genie uses its built-in path or asks you to try again.
 - The free server sleeps when idle. On 26 December it did not wake until it was redeployed.
-- The two test logins share one cart each, so you may find another visitor's dishes in it.
+- Everyone using a test login shares its cart, so you may find another visitor's dishes in it until the server next starts.
 - Voice uses the browser's own speech features, which work best in Chrome.
 - No real food, payment or delivery is involved.
 
@@ -291,7 +291,7 @@ AI wrote most of this project's code, tests and documents. The author chose what
 | 21 Dec | Claude Code (Claude Opus and Sonnet) | Architecture, database, commerce API, MCP server, Genie, tests and eval script | One tool that could write the code, run it and read its own failures |
 | 21 Dec | Codex | A redesign of the web app, the ordering path that needs no model, suggestions, the browser test | A second tool on the same folder, for the look and for working with no model quota |
 | 21 Dec | Claude Code, as reviewer | Two separate reviews that looked for ways to break the safety rules | A fresh look finds what the author of the code misses |
-| 23–26 Dec | Claude Code | Plain refusal wording, voice fixes, eval pacing and the final check | |
+| 23–26 Dec | Claude Code | Plain refusal wording, voice fixes, eval pacing and the final check | It had written the code being checked, and could test the live site |
 | 21–22 Dec | Claude Code | Deployment files, Bonus tags, chat history sidebar, README and ARCHITECTURE.md | It already knew the project and could test each change on the live site |
 | 23 Dec | Claude Code (Claude Opus) | Plain wording in the chat when an order or cart change is refused, with tests | The chat was repeating messages written for AI assistants, such as "Call preview_order and show it again" |
 | 24 Dec | Claude Code (Claude Opus) | A review of voice input and output, with fixes and tests that use simulated speech | Words that arrived late could be sent as a second message, and most failures gave the same "I could not hear that" message |

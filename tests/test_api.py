@@ -335,11 +335,15 @@ async def test_chat_history_needs_a_login(http):
 async def test_the_readme_test_logins_work_and_reset_on_restart(http, account):
     login = {"email": account["email"], "password": TEST_LOGIN_PASSWORD}
     assert (await http.post("/api/auth/login", json=login)).status_code == 200
+    found = (await http.get("/api/restaurants", params={"query": "dosa"})).json()["restaurants"]
+    dish = found[0]["matching_dishes"][0]["dish_id"]
+    assert (await http.post("/api/cart/items", json={"dish_id": dish, "quantity": 1})).status_code == 200
     await http.patch("/api/profile", json={"diet": "jain", "allergens": ["soy"], "name": "Changed"})
 
     await seed_test_logins()  # what a restart does
     profile = (await http.get("/api/profile")).json()
     assert {k: profile[k] for k in account} == account
+    assert (await http.get("/api/cart")).json()["items"] == []
 
 
 def test_the_readme_lists_the_test_logins():

@@ -12,6 +12,7 @@ from sqlalchemy import func, select
 
 from twiggy.config import ROOT, get_settings
 from twiggy.db import create_schema, session_scope
+from twiggy.domain.cart import get_cart, reset_cart
 from twiggy.domain.geo import resolve_location
 from twiggy.models import Cart, Dish, Restaurant, User
 from twiggy.security import hash_password
@@ -55,7 +56,11 @@ async def seed_catalogue() -> None:
 
 
 async def seed_test_logins() -> None:
-    """Create the shared test accounts, or put their profile and password back to what the README says."""
+    """Create the shared test accounts, or put them back to what the README says.
+
+    Their profile and password are restored and the cart emptied, so a visitor does not start with
+    someone else's dishes.
+    """
     async with session_scope() as session:
         for profile in TEST_LOGINS:
             lat, lng = resolve_location(profile["city"], None, None)
@@ -69,6 +74,7 @@ async def seed_test_logins() -> None:
             else:
                 for name, value in values.items():
                     setattr(user, name, value)
+                reset_cart(await get_cart(session, user))
 
 
 async def main() -> None:
